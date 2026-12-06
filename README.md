@@ -1,5 +1,11 @@
 # Pulse of the City: NYC Yellow Taxi Spatiotemporal Analysis
 
+## 🚀 Live Demo
+
+**[Click here to explore the interactive dashboard](https://ouny05.github.io/nyc-taxi-map/)**
+
+Explore NYC Yellow Taxi trip patterns through three interactive, linked visualizations.
+
 An interactive visual analytics web application built with D3.js to explore spatiotemporal demand, earnings, and tipping patterns of New York City yellow taxis (September 2026).
 
 ## Team Members & Responsibilities
