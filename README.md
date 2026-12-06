@@ -10,7 +10,7 @@ An interactive visual analytics web application built with D3.js to explore spat
 
 ## Team Members & Responsibilities
 * **Siyu Wang** – Led data acquisition, exploratory analysis, Python preprocessing (`prepare_data.py`), dashboard layout, and the weekly temporal heatmap (`heatmapView.js`) and choropleth map (`mapView.js`) views.
-* **Ruiyang Luo** – Implemented the 24-hour shift profile (`lineView.js`), shared-state management (`state.js`), global filters, cross-view linked interactions, and GitHub Pages deployment.
+* **Ruiyang Luo** – Developed the 24-hour shift profile (lineView.js), shared-state management (state.js), synchronized cross-view interactions, global metric and borough filters, interactive selection and reset functionality, and GitHub Pages deployment.
 * **Joint Contributions** – Both members collaborated on view integration, interaction testing, debugging, and preparing the final report and presentation.
 
 ## Project Overview & Coordinated Views
