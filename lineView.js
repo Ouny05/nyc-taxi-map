@@ -669,13 +669,9 @@ export class LineView {
   // =========================
 
   _hideHover() {
-
     this.crosshair.style("display", "none");
-
     this.hoverDots.selectAll("*").remove();
-
     this.tooltip.classed("hidden", true);
-
   }
 
 }
