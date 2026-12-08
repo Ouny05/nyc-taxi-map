@@ -1,4 +1,3 @@
-
 import { state } from "./state.js";
 
 const DAY_NAMES = [
@@ -42,7 +41,7 @@ export class LineView {
     this.margin = {
       top: 35,
       right: 115,
-      bottom: 55,
+      bottom: 65,
       left: 75
     };
 
@@ -123,20 +122,31 @@ export class LineView {
     this.crosshair = this.g
       .append("line")
       .attr("class", "line-crosshair")
-      .style("display", "none");
+      .style("display", "none")
+      .style("pointer-events", "none");
+
+    // Hover comparison points and connector
+    this.hoverDots = this.g
+      .append("g")
+      .attr("class", "line-hover-points")
+      .style("pointer-events", "none");
 
     // Transparent overlay for mouse interaction
+    // It captures mouse movement across the entire plotting area.
     this.overlay = this.g
       .append("rect")
       .attr("class", "line-hover-overlay")
+      .attr("x", 0)
+      .attr("y", 0)
       .attr("width", this.innerWidth)
-      .attr("height", this.innerHeight);
+      .attr("height", this.innerHeight)
+      .style("fill", "transparent")
+      .style("pointer-events", "all")
+      .style("cursor", "crosshair");
 
     this.overlay
       .on("mousemove", (event) => this._handleHover(event))
       .on("mouseleave", () => this._hideHover());
-
-    this.hoverDots = this.g.append("g");
 
     // Axis titles
     this.svg.append("text")
@@ -305,13 +315,23 @@ export class LineView {
       .domain([0, maxValue * 1.15])
       .nice();
 
-    // Axes
+    // X axis: show all 24 hours
     this.xAxis
       .call(
         d3.axisBottom(this.xScale)
-          .tickValues([0, 3, 6, 9, 12, 15, 18, 21, 23])
-          .tickFormat(h => `${String(h).padStart(2, "0")}:00`)
+          .tickValues(d3.range(24))
+          .tickFormat(
+            h => `${String(h).padStart(2, "0")}:00`
+          )
       );
+
+    // Rotate labels to avoid overlapping
+    this.xAxis
+      .selectAll(".tick text")
+      .attr("transform", "rotate(-45)")
+      .style("text-anchor", "end")
+      .attr("dx", "-0.5em")
+      .attr("dy", "0.25em");
 
     this.yAxis
       .call(
@@ -465,11 +485,22 @@ export class LineView {
 
   _handleHover(event) {
 
-    const [mouseX] = d3.pointer(event, this.g);
+    // Get mouse coordinates relative to the actual overlay element.
+    const [mouseX] = d3.pointer(event, this.overlay.node());
 
+    // Keep the mouse position inside the chart.
+    const clampedX = Math.max(
+      0,
+      Math.min(this.innerWidth, mouseX)
+    );
+
+    // Find the nearest hour (0 to 23).
     const hour = Math.max(
       0,
-      Math.min(23, Math.round(this.xScale.invert(mouseX)))
+      Math.min(
+        23,
+        Math.round(this.xScale.invert(clampedX))
+      )
     );
 
     const {
@@ -478,12 +509,14 @@ export class LineView {
     } = this._buildProfiles();
 
     const weekly = weeklyData[hour];
+
     const selected = selectedDayData.find(
       d => d.hour === hour
     );
 
     const x = this.xScale(hour);
 
+    // Update vertical crosshair
     this.crosshair
       .style("display", null)
       .attr("x1", x)
@@ -491,49 +524,106 @@ export class LineView {
       .attr("y1", 0)
       .attr("y2", this.innerHeight);
 
+    // Clear previous hover elements
     this.hoverDots.selectAll("*").remove();
 
     const cfg = METRIC_CONFIG[state.activeMetric];
 
-    if (selected && Number.isFinite(selected.value)) {
+    const hasSelected =
+      selected && Number.isFinite(selected.value);
+
+    const hasWeekly =
+      weekly && Number.isFinite(weekly.value);
+
+    // Draw vertical comparison connector
+    if (hasSelected && hasWeekly) {
+
+      this.hoverDots
+        .append("line")
+        .attr("class", "line-difference")
+        .attr("x1", x)
+        .attr("x2", x)
+        .attr("y1", this.yScale(selected.value))
+        .attr("y2", this.yScale(weekly.value))
+        .attr("stroke", "#64748b")
+        .attr("stroke-width", 2.5)
+        .attr("stroke-dasharray", "4,3");
+
+    }
+
+    // Selected weekday point (blue)
+    if (hasSelected) {
 
       this.hoverDots
         .append("circle")
-        .attr("class", "line-point")
+        .attr("class", "line-point selected-point")
         .attr("cx", x)
         .attr("cy", this.yScale(selected.value))
-        .attr("r", 5)
-        .attr("fill", "#2563eb");
+        .attr("r", 6)
+        .attr("fill", "#2563eb")
+        .attr("stroke", "#ffffff")
+        .attr("stroke-width", 2);
 
     }
 
-    if (weekly && Number.isFinite(weekly.value)) {
+    // Weekly average point (orange)
+    if (hasWeekly) {
 
       this.hoverDots
         .append("circle")
-        .attr("class", "line-point")
+        .attr("class", "line-point weekly-point")
         .attr("cx", x)
         .attr("cy", this.yScale(weekly.value))
-        .attr("r", 5)
-        .attr("fill", "#f97316");
+        .attr("r", 6)
+        .attr("fill", "#f97316")
+        .attr("stroke", "#ffffff")
+        .attr("stroke-width", 2);
 
     }
 
-    const selectedText =
-      selected && Number.isFinite(selected.value)
-        ? cfg.format(selected.value)
-        : "N/A";
+    // Format values
+    const selectedText = hasSelected
+      ? cfg.format(selected.value)
+      : "N/A";
 
-    const weeklyText =
-      weekly && Number.isFinite(weekly.value)
-        ? cfg.format(weekly.value)
-        : "N/A";
+    const weeklyText = hasWeekly
+      ? cfg.format(weekly.value)
+      : "N/A";
 
     const dayText =
       state.selectedDay === null
         ? "Not selected"
         : DAY_NAMES[state.selectedDay];
 
+    // Calculate difference
+    let differenceHTML = "";
+
+    if (hasSelected && hasWeekly) {
+
+      const difference = selected.value - weekly.value;
+
+      const differenceLabel =
+        difference > 0
+          ? "Above weekly average"
+          : difference < 0
+            ? "Below weekly average"
+            : "Equal to weekly average";
+
+      const differenceValue =
+        `${difference > 0 ? "+" : difference < 0 ? "-" : ""}${cfg.format(Math.abs(difference))}`;
+
+      differenceHTML = `
+        <div class="tooltip-row">
+          <span>Difference:</span>
+          <span>${differenceValue}</span>
+        </div>
+        <div class="tooltip-row">
+          <span>${differenceLabel}</span>
+        </div>
+      `;
+    }
+
+    // Update tooltip
     this.tooltip
       .classed("hidden", false)
       .html(`
@@ -550,8 +640,11 @@ export class LineView {
           <span>Weekly Average:</span>
           <span>${weeklyText}</span>
         </div>
+
+        ${differenceHTML}
       `);
 
+    // Position tooltip near the mouse
     const tooltipNode = this.tooltip.node();
     const rect = tooltipNode.getBoundingClientRect();
 
@@ -570,6 +663,10 @@ export class LineView {
       .style("left", `${left}px`)
       .style("top", `${top}px`);
   }
+
+  // =========================
+  // Hide hover elements
+  // =========================
 
   _hideHover() {
 
